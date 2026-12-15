@@ -1,8 +1,9 @@
 import { useFonts } from "expo-font";
+import { Ionicons } from "@expo/vector-icons";
 
 export function useLoadAppFonts() {
   const [loaded, error] = useFonts({
-    SpotifyMix: require("../assets/fonts/SpotifyMix-Regular.ttf"),
+    ...Ionicons.font,
     "Spotify-Bold": require("../assets/fonts/SpotifyMix-Bold.ttf"),
     "Spotify-Medium": require("../assets/fonts/SpotifyMix-Medium.ttf"),
     "Spotify-Regular": require("../assets/fonts/SpotifyMix-Regular.ttf"),

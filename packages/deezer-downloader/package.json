@@ -1,7 +1,7 @@
 {
   "name": "deezer-downloader",
   "version": "1.0.0",
-  "description": "Descarga una canción de Deezer por ID y muestra el progreso",
+  "description": "Descarga y descifra pistas de audio de Deezer por ID usando deezer-graphql",
   "type": "module",
   "main": "./src/index.ts",
   "types": "./src/index.ts",
@@ -20,10 +20,14 @@
     "axios": "^1.7.0",
     "browser-id3-writer": "^6.4.0",
     "buffer": "^6.0.3",
-    "deezer-sdk": "workspace:*",
+    "deezer-graphql": "workspace:*",
+    "deezer-gw": "workspace:*",
     "expo-crypto": "~57.0.4",
     "expo-file-system": "~57.0.7",
-    "expo-media-library": "~57.0.5"
+    "expo-media-library": "~57.0.5",
+    "graphql": "^16.8.1",
+    "musify-musicxmatch": "workspace:*",
+    "shared": "workspace:*"
   },
   "devDependencies": {
     "@types/node": "^26.6.2",

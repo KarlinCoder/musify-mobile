@@ -1,0 +1,61 @@
+Scope: all 14 workspace projects
+[WARN] The store at C:\Users\KarlinCoder\AppData\Local\pnpm\store\v11 is not used because packages cannot be hard linked from it into this project. Using the store at K:\.pnpm-store\v11 instead. Set storeDir to choose the store.
+Ô£ô Lockfile at ../../pnpm-lock.yaml passes supply-chain policies (verified 7h ago)
+../../apps/mobile                        | [WARN] deprecated eslint@9.39.5. 10.17.0 is not deprecated, outside the range you declared.
+[WARN] 18 deprecated subdependencies found: @esbuild-kit/core-utils@3.3.2, @esbuild-kit/esm-loader@2.6.5, glob@10.5.0, glob@5.0.15, glob@6.0.4, glob@7.1.7, glob@7.2.3, http-call@5.3.0, inflight@1.0.6, node-domexception@1.0.0, osenv@0.1.5, path-dirname@1.0.2, raw-body@1.1.7, rimraf@2.4.5, rimraf@2.7.1, rimraf@3.0.2, uuid@7.0.3, uuid@8.3.2
+Error: ERR_PNPM_PACKAGE_MANAGER_SYMLINK_FAILED
+
+  ├ù installing dependencies
+  Ôö£ÔöÇÔûÂ Failed to symlink "musify-musicxmatch" for importer "apps/mobile":
+  Ôöé   Failed to create symlink at "K:\\Musify Project\\musify-mobile\\apps\
+  Ôöé   \mobile\\node_modules\\musify-musicxmatch" to "K:\\Musify Project\
+  Ôöé   \musify-mobile\\packages\\musify-musicxmatch": Could not move "K:\Musify
+  Ôöé   Project\musify-mobile\apps\mobile\node_modules\musify-musicxmatch" out
+  Ôöé   of the way. A file in it is probably in use by another process, such as
+  Ôöé   a dev server or an editor. Stop that process and try again.
+  Ôò░ÔöÇÔûÂ Acceso denegado. (os error 5)
+
+[WARN] The install that runs before scripts failed, so your node_modules may be out of sync with your lockfile. Set "verifyDepsBeforeRun: false" to skip this install.
+$ tsx src/cli.ts 3135556 --json
+­ƒôí Obteniendo metadatos del track 3135556 desde Deezer...
+Ô£à Track: "Harder, Better, Faster, Stronger" ÔÇö Daft Punk
+   ISRC: GBDUW0000059
+­ƒÄÁ Buscando letra en Musixmatch...
+Ô£à Letra: "Harder Better Faster Stronger" ÔÇö Daft Punk (score 100)
+{
+  "track": {
+    "id": "3135556",
+    "title": "Harder, Better, Faster, Stronger",
+    "artist": "Daft Punk",
+    "album": "Discovery",
+    "contributors": [
+      "Daft Punk"
+    ],
+    "duration": 226,
+    "durationText": "3:46",
+    "releaseDate": "2001-03-07",
+    "explicit": false,
+    "isrc": "GBDUW0000059"
+  },
+  "lyrics": {
+    "id": 461001219,
+    "text": "Work it, make it, do it, makes us\nHarder, better, faster, stronger\nMore than, hour, hour, never\nEver, after, work is over\nWork it, make it, do it, makes us\nHarder, better, faster, stronger\n\nWork it harder, make it better\nDo it faster, makes us stronger\nMore than ever, hour after hour\nWork is never over\nWork it harder, make it better\nDo it faster, makes us stronger\nMore than ever, hour after hour\nWork is never over\n\nWork it harder, make it better\nDo it faster, makes us stronger\nMore than ever, hour after hour\nWork is never over\nWork it harder, make it better\nDo it faster, makes us stronger\nMore than ever, hour after hour\nWork is never over\n\nWork it harder, make it better\nDo it faster, makes us stronger\nMore than ever, hour after hour\nWork is never over\nWork it harder, make it better\nDo it faster, makes us\nMore than ever, hour after hour\nWork is never over\n\nWork it harder, make it better\nDo it faster, makes us stronger\nMore than ever, hour after hour\nWork is never over\n\nWork it harder, make it\nDo it faster, makes us\nMore than ever, hour after hour\nWork is-\nWork it, make it\nDo it faster, makes us\nMore than ever, hour\nWork is never over\n\nWork it, make it better\nDo it faster, makes us stronger\nMore than ever, hour after hour\nWork is never over\nWork it harder, make it-\nDo it faster, makes us-\nMore than ever, hour aft-\nWork is never over\n\nWork it\nDo it faster\nMore than ever, hour\nWork is never over\n\nWork it harder, do it faster\nMore than ever, hour\nWork is never over\nWork it harder, make it better\nDo it faster, makes us stronger\nMore than ever, hour after hour\nWork is never over",
+    "copyright": null,
+    "writers": "Thomas Bangalter, Edwin Birdsong, Guy-manuel De Homem Christo",
+    "licence": null,
+    "synced": null
+  },
+  "source": {
+    "provider": "musicxmatch",
+    "providerId": 461001219,
+    "url": "https://www.musixmatch.com/lyrics/Daft-Punk/Harder-Better-Faster-Stronger",
+    "match": {
+      "trackName": "Harder Better Faster Stronger",
+      "artistName": "Daft Punk",
+      "albumName": "Discovery",
+      "duration": 226,
+      "score": 100,
+      "durationDelta": 0
+    }
+  }
+}

@@ -4,11 +4,12 @@ interface Track {
   album: {
     id: string;
     name: string;
-    cover: string;
+    cover: string | null;
   };
   artists: Artist[];
   duration: number;
   explicit_lyrics: boolean;
+  isrc?: string | null;
 }
 
 interface Album {
@@ -18,6 +19,15 @@ interface Album {
   artists: Artist[];
   explicit_lyrics: boolean;
   type: "EP" | "SINGLE" | "ALBUM";
+}
+
+interface AlbumFull extends Album {
+  duration: number;
+  label: string;
+  copyright: string;
+  release_date: string;
+  nb_tracks: number;
+  tracks: Track[];
 }
 
 interface Playlist {
@@ -135,6 +145,23 @@ interface MFPlaylistPage extends MFPlaylist {
   description: string;
   avg_color: string;
   tracks: MFTrack[];
+}
+
+interface PlaylistFull extends Playlist {
+  owner: { id: string; name: string } | null;
+  add_date: Date;
+  mod_date: Date;
+  duration: number;
+  avg_color: string;
+  tracks: Track[];
+  next_cursor: string | null;
+  has_next_page: boolean;
+}
+
+interface PlaylistTracksPage {
+  tracks: Track[];
+  end_cursor: string | null;
+  has_next_page: boolean;
 }
 
 interface Recomendations {

@@ -1,0 +1,17 @@
+# Config de SpectaQL para la API GraphQL de Deezer.
+# Regenerar con: pnpm --dir apps/graphql-docs docs
+info:
+  title: "Deezer GraphQL API (pipe.deezer.com)"
+  x-url: "https://pipe.deezer.com/api"
+  description: >-
+    Documentación estática generada con SpectaQL a partir del schema introspectado
+    de la API GraphQL interna de Deezer. El SDL fuente vive en
+    apps/mobile/src/graphql/schema.graphql y se actualiza por introspección
+    (ARL → JWT → introspection query). Los campos con
+    "Access: restricted..." requieren apps con acceso especial; los de
+    "scopes: [...]" requieren el scope indicado en el JWT.
+introspection:
+  schemaFile: ../../apps/mobile/src/graphql/schema.graphql
+  fieldExpansionDepth: 2
+  hideComplements: false
+  examples: false

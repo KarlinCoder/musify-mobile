@@ -1,17 +1,20 @@
 import { useState } from "react";
-import { FlatList, Pressable, ScrollView, Text, View } from "react-native";
+import { Pressable, ScrollView, Text, View } from "react-native";
+import { useRouter } from "expo-router";
 import { getCharts, getRecomendations } from "@/services/deezer.service";
 import { useQueries } from "@tanstack/react-query";
+import RowContainer from "@/components/RowContainer";
 import TracksSection from "./components/TracksSection";
-import RowContainer from "./components/RowContainer";
 import AlbumCard from "@/components/AlbumCard";
 import ArtistCard from "@/components/ArtistCard";
 import PlaylistCard from "@/components/PlaylistCard";
 import AppTopBar from "@/components/AppTopBar";
-import TrackCard from "@/components/TrackCard";
+import Chip from "@/components/Chip";
+import DataLoadError from "@/components/DataLoadError";
 import Loader from "@/components/Loader";
 
 export default function HomeScreen() {
+  const router = useRouter();
   const groups = ["Canciones", "Albumes", "Artistas", "Playlists"] as const;
 
   const [chartsQuery, recommendationsQuery] = useQueries({
@@ -32,44 +35,28 @@ export default function HomeScreen() {
   });
 
   const dataCharts = chartsQuery.data;
-  const isLoadingCharts = chartsQuery.isLoading;
   const errorCharts = chartsQuery.error;
 
   const dataRecommendations = recommendationsQuery.data;
-  const isLoadingRecommendations = recommendationsQuery.isLoading;
   const errorRecommendations = recommendationsQuery.error;
 
   const [selectedGroup, setSelectedGroup] = useState<(typeof groups)[number]>();
 
-  if (isLoadingCharts || isLoadingRecommendations) {
-    return (
-      <View className="size-full items-center justify-center">
-        <Loader />
-      </View>
-    );
-  }
+  const isReady = !!dataCharts && !!dataRecommendations;
 
   return (
-    <View className="flex-1 gap-3 items-start justify-start">
+    <View className="flex-1  items-start justify-start">
       <AppTopBar scroll>
-        {groups.map((group) => {
-          const backgroundClass =
-            selectedGroup === group ? "bg-primary" : "bg-[#333333]";
-          const textClass =
-            selectedGroup === group ? "text-black" : "text-white";
-
-          return (
-            <Pressable
+        <View className="flex-row gap-1 bg-wshite h-full">
+          {groups.map((group) => (
+            <Chip
               key={group}
+              label={group}
+              selected={selectedGroup === group}
               onPress={() => setSelectedGroup(group)}
-              className={`rounded-full px-4 py-2 ${backgroundClass}`}
-            >
-              <Text className={`text-[13px] ${textClass} font-spotify-medium`}>
-                {group}
-              </Text>
-            </Pressable>
-          );
-        })}
+            />
+          ))}
+        </View>
       </AppTopBar>
 
       {/* Home sections */}
@@ -79,18 +66,28 @@ export default function HomeScreen() {
         </Text>
 
         {errorCharts && (
-          <Text className="text-red-400">
-            Error al cargar los charts: {errorCharts.message}
-          </Text>
+          <DataLoadError
+            title="No pudimos cargar los charts"
+            error={errorCharts}
+            onRetry={chartsQuery.refetch}
+          />
         )}
 
         {errorRecommendations && (
-          <Text className="text-red-400">
-            Error al cargar las recomendaciones: {errorRecommendations.message}
-          </Text>
+          <DataLoadError
+            title="No pudimos cargar las recomendaciones"
+            error={errorRecommendations}
+            onRetry={recommendationsQuery.refetch}
+          />
         )}
 
-        {dataCharts && dataRecommendations && (
+        {!isReady && !errorCharts && !errorRecommendations && (
+          <View className="size-full items-center justify-center bg-white">
+            <Loader />
+          </View>
+        )}
+
+        {isReady && (
           <View className="gap-3 pb-30">
             <TracksSection title="Escuchar ahora" tracks={dataCharts.tracks} />
 
@@ -116,6 +113,7 @@ export default function HomeScreen() {
                 <PlaylistCard key={playlist.id} playlist={playlist} />
               ))}
             </RowContainer>
+
             <RowContainer title="Artistas mas sonados">
               {dataCharts.artists.map((artist) => (
                 <ArtistCard key={artist.id} artist={artist} />
@@ -141,6 +139,16 @@ export default function HomeScreen() {
             </RowContainer>
           </View>
         )}
+
+        {/* Testing de GraphQL (pantalla /testing) */}
+        <Pressable
+          onPress={() => router.push("/testing")}
+          className="mt-3 mb-30 items-center rounded-full bg-primary px-4 py-3"
+        >
+          <Text className="text-[13px] font-spotify-bold text-black">
+            🧪 GraphQL Testing
+          </Text>
+        </Pressable>
       </ScrollView>
     </View>
   );

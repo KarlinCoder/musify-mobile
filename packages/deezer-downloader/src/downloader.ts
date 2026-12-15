@@ -1,400 +1,522 @@
+/**
+ * Orquestador principal de descarga
+ * Flujo: auth → metadata → stream URLs → CDN selection → download → decrypt → publish
+ */
+
 import { Buffer } from "buffer";
-import { CryptoDigestAlgorithm, digestStringAsync } from "expo-crypto";
-import {
-	Directory,
-	File,
-	FileMode,
-	Paths,
-	type FileHandle,
-} from "expo-file-system";
+import { Directory, File, FileMode, Paths } from "expo-file-system";
 import { Album, Asset, requestPermissionsAsync } from "expo-media-library";
-import { http, proxyUrl, UA_DESKTOP, UA_MOBILE } from "./http";
+import { wrapWithProxy } from "shared";
+
+import { authenticate, fetchTrackMetadata } from "./auth";
+import { getStreamUrls } from "./stream";
+import { selectBestCdn, updateLastGoodHost } from "./cdn";
+import { generateBlowfishKey, decryptStreamGenerator } from "./decryption";
 import { applyTags } from "./tagger";
+import { UA_DESKTOP, UA_MOBILE, ALBUM_NAME, READ_BYTES } from "./http";
+import {
+  DownloadOptions,
+  DownloadResult,
+  Progress,
+  TrackMetadata,
+  StreamSource,
+} from "./types";
 
-const Blowfish = require("./blowfish.cjs");
+/**
+ * Publica el audio en la biblioteca de Android dentro de una estructura de carpetas
+ * Devuelve la URI final del asset (file:///storage/...)
+ */
+async function publishToMusicLibrary(
+  uri: string,
+  folderName: string,
+): Promise<string> {
+  console.log("📂 [publish] ========== PUBLICANDO EN MEDIA LIBRARY ==========");
+  console.log("📂 [publish] URI origen:", uri);
+  console.log("📂 [publish] Carpeta destino:", folderName);
+  console.log("📂 [publish] Solicitando permisos de almacenamiento...");
 
-const GW = "https://www.deezer.com/ajax/gw-light.php";
-const MEDIA = "https://media.deezer.com/v1/get_url";
+  const perm = await requestPermissionsAsync(true);
+  console.log("📂 [publish] Permisos:", perm);
 
-/** Nombre de la carpeta pública donde se guarda el audio: Music/musify. */
-const ALBUM_NAME = "musify";
+  if (!perm.granted) {
+    throw new Error("Permisos de almacenamiento denegados");
+  }
 
-const FORMAT_NAME: Record<number, string> = { 1: "MP3_128", 3: "MP3_320", 9: "FLAC" };
-const FORMAT_SIZE: Record<number, string> = {
-	1: "FILESIZE_MP3_128",
-	3: "FILESIZE_MP3_320",
-	9: "FILESIZE_FLAC",
-};
+  console.log(`📂 [publish] Buscando/creando álbum "${folderName}"...`);
+  const album = await Album.get(folderName);
 
-/** Deezer cifra el audio en bloques de 2048 bytes: 1 de cada 3 va cifrado. */
-const BLOCK_BYTES = 2048;
-const STRIPE_BYTES = 6144;
-/** Lectura por pasada al descifrar (~384 KB, múltiplo del stripe). */
-const READ_BYTES = STRIPE_BYTES * 64;
-/** Porcentaje del progreso que corresponde a la descarga (el resto, descifrado). */
-const DOWNLOAD_WEIGHT = 75;
+  if (album) {
+    console.log("📂 [publish] Álbum existe, añadiendo asset...");
+    const asset = await Asset.create(uri, album);
+    const finalUri = asset.getUri();
+    console.log("📂 [publish] Asset creado en álbum existente:", finalUri);
+    return finalUri;
+  }
 
-export interface Progress {
-	percent: number;
-	downloaded: number;
-	total: number;
-}
-
-export interface DownloadOptions {
-	arl: string;
-	format?: 1 | 3 | 9;
-	onProgress?: (progress: Progress) => void;
-	signal?: AbortSignal;
-}
-
-export interface DownloadResult {
-	id: string;
-	title: string;
-	artist: string;
-	filePath: string;
+  console.log(`📂 [publish] Creando nuevo álbum "${folderName}" y añadiendo asset...`);
+  const asset = await Asset.create(uri);
+  await Album.create(folderName, [asset], true);
+  const finalUri = asset.getUri();
+  console.log("📂 [publish] Álbum creado y asset añadido:", finalUri);
+  return finalUri;
 }
 
 /**
- * Host de CDN que sirvió el audio la última vez (en memoria, por sesión).
- * Suele ser estable por región/red, así que se prueba primero.
+ * Sanitiza nombre de archivo para MediaStore (evita caracteres problemáticos)
  */
-let lastGoodHost: string | null = null;
-
-/** Host de una URL de CDN para los logs (si no parsea, devuelve la URL tal cual). */
-function sourceHost(url: string): string {
-	try {
-		return new URL(url).host;
-	} catch {
-		return url;
-	}
-}
-
-function decrypt(block: Buffer, key: string): Buffer {
-	const cipher = new Blowfish(key, Blowfish.MODE.CBC, Blowfish.PADDING.NULL);
-	cipher.setIv(Buffer.from([0, 1, 2, 3, 4, 5, 6, 7]));
-	return Buffer.from(cipher.decode(block, Blowfish.TYPE.UINT8_ARRAY));
-}
-
-async function blowfishKey(trackId: string | number): Promise<string> {
-	const hash = await digestStringAsync(
-		CryptoDigestAlgorithm.MD5,
-		String(trackId),
-	);
-	const secret = "g4el58wc0zvf9na1";
-	let key = "";
-	for (let i = 0; i < 16; i++) {
-		key += String.fromCharCode(
-			hash.charCodeAt(i) ^ hash.charCodeAt(i + 16) ^ secret.charCodeAt(i),
-		);
-	}
-	return key;
+function sanitizeFileName(name: string): string {
+  const sanitized = name
+    .replace(/[!"#$%&'*+,\/:;<=>?@\[\\\]\^`{|}~]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  if (sanitized !== name) {
+    console.log(`📝 [download] Nombre sanitizado: "${name}" → "${sanitized}"`);
+  }
+  return sanitized;
 }
 
 /**
- * Lee el archivo cifrado en bloques, descifra el stripe y escribe el audio.
- * El progreso continúa desde `DOWNLOAD_WEIGHT` hasta 100.
+ * Descarga un track por ID
  */
-function decryptToFile(
-	source: FileHandle,
-	destination: FileHandle,
-	sourceSize: number,
-	key: string,
-	onProgress?: (progress: Progress) => void,
-	signal?: AbortSignal,
-): void {
-	let pending: Buffer = Buffer.alloc(0);
-	let processed = 0;
-	let isStart = true;
-
-	const fix = (chunk: Uint8Array) => {
-		const view = Buffer.from(chunk);
-		if (isStart && view[0] === 0 && view.subarray(4, 8).toString() !== "ftyp") {
-			let i = 0;
-			while (view[i] === 0) i++;
-			isStart = false;
-			return view.subarray(i);
-		}
-		isStart = false;
-		return view;
-	};
-
-	for (;;) {
-		if (signal?.aborted) throw new Error("Descarga cancelada");
-
-		const raw = source.readBytes(READ_BYTES);
-		if (!raw.length) break;
-
-		processed += raw.length;
-
-		const buffer = pending.length
-			? Buffer.concat([pending, Buffer.from(raw)])
-			: Buffer.from(raw);
-
-		const parts: Buffer[] = [];
-		let offset = 0;
-		for (; buffer.length - offset >= STRIPE_BYTES; offset += STRIPE_BYTES) {
-			parts.push(
-				decrypt(Buffer.from(buffer.subarray(offset, offset + BLOCK_BYTES)), key),
-				Buffer.from(buffer.subarray(offset + BLOCK_BYTES, offset + STRIPE_BYTES)),
-			);
-		}
-		pending = Buffer.from(buffer.subarray(offset));
-
-		if (parts.length) {
-			destination.writeBytes(fix(Buffer.concat(parts)));
-		}
-
-		onProgress?.({
-			percent:
-				DOWNLOAD_WEIGHT +
-				(processed / sourceSize) * (100 - DOWNLOAD_WEIGHT),
-			downloaded: processed,
-			total: sourceSize,
-		});
-	}
-
-	if (pending.length) {
-		const tail =
-			pending.length >= BLOCK_BYTES
-				? Buffer.concat([
-						decrypt(Buffer.from(pending.subarray(0, BLOCK_BYTES)), key),
-						pending.subarray(BLOCK_BYTES),
-					])
-				: pending;
-		destination.writeBytes(fix(tail));
-	}
-}
-
-/**
- * Publica el audio en la biblioteca de Android dentro de Music/musify.
- * Devuelve la URI final del asset (file:///storage/...).
- */
-async function publishToMusicLibrary(uri: string): Promise<string> {
-	await requestPermissionsAsync(true);
-
-	const album = await Album.get(ALBUM_NAME);
-	if (album) {
-		const asset = await Asset.create(uri, album);
-		return asset.getUri();
-	}
-
-	const asset = await Asset.create(uri);
-	await Album.create(ALBUM_NAME, [asset], true);
-	return asset.getUri();
-}
-
 export async function downloadTrack(
-	trackId: string | number,
-	opts: DownloadOptions,
+  trackId: string | number,
+  opts: DownloadOptions,
 ): Promise<DownloadResult> {
-	// Deezer exige las cookies que devuelve el login (sid, account_id, ...)
-	const jar = new Map<string, string>([["arl", opts.arl]]);
+  const useProxy = opts.useProxy ?? true;
+  const { arl, onProgress, signal } = opts;
 
-	const request = async (config: any) => {
-		const res = await http.request({
-			...config,
-			headers: {
-				...config.headers,
-				Cookie: [...jar].map(([k, v]) => `${k}=${v}`).join("; "),
-			},
-		});
-		const cookies = res.headers["set-cookie"];
-		const list: string[] = Array.isArray(cookies)
-			? cookies
-			: cookies
-				? [String(cookies)]
-				: [];
-		for (const raw of list) {
-			const [pair] = raw.split(";");
-			const i = pair.indexOf("=");
-			if (i > 0) jar.set(pair.slice(0, i).trim(), pair.slice(i + 1).trim());
-		}
-		return res;
-	};
+  console.log(`🚀 [download] ========== INICIANDO DESCARGA =========`);
+  console.log(`🚀 [download] Track ID: ${trackId}`);
+  console.log(`🚀 [download] useProxy: ${useProxy} (TODO por proxy)`);
+  console.log(
+    `🚀 [download] ARL: ${arl.slice(0, 10)}...${arl.slice(-4)} (${arl.length} chars)`,
+  );
 
-	const gw = (method: string, apiToken: string, args: unknown) =>
-		request({
-			url: GW,
-			method: "POST",
-			data: args,
-			params: { api_version: "1.0", api_token: apiToken, input: "3", method },
-		});
+  // 1. Autenticación + license_token (gw-light: CON proxy)
+  console.log(
+    "🔐 [download] ----- Paso 1/5: AUTENTICACIÓN (gw-light CON proxy) -----",
+  );
+  const { licenseToken } = await authenticate(arl, true);
 
-	// 1. sesión
-	const session = (await gw("deezer.getUserData", "null", {})).data;
-	const apiToken = session.results.checkForm;
-	const licenseToken = session.results.USER.OPTIONS.license_token;
+  // 2. Metadata del track (via deezer-gw pageTrack) (gw-light: CON proxy)
+  console.log(
+    "🎵 [download] ----- Paso 2/5: METADATA (gw-light CON proxy) -----",
+  );
+  const track = await fetchTrackMetadata(arl, trackId, true);
+  console.log(`🎵 [download] Track: "${track.SNG_TITLE}" - ${track.ART_NAME}`);
+  console.log(
+    `🎵 [download] SNG_ID: ${track.SNG_ID} | TRACK_TOKEN: ${track.TRACK_TOKEN?.slice(0, 20)}...`,
+  );
+  console.log(
+    `🎵 [download] FILESIZE_MP3_128: ${track.FILESIZE_MP3_128} bytes`,
+  );
 
-	// 2. metadata
-	const call = async (args: unknown) =>
-		(await gw("song.getData", apiToken, args)).data.results;
-	let track = await call({ SNG_ID: trackId });
-	if (!track.MD5_ORIGIN && track.FALLBACK?.SNG_ID) {
-		track = await call({ SNG_ID: track.FALLBACK.SNG_ID });
-	}
+  // 3. URLs de streaming (forzando MP3_128)
+  console.log("📡 [download] ----- Paso 3/5: STREAM URLs -----");
+  const sources = await getStreamUrls(
+    licenseToken,
+    track.TRACK_TOKEN,
+    useProxy,
+  );
 
-	// 3. formato + urls de stream
-	const wanted = opts.format ?? 3;
-	const format = Number(track[FORMAT_SIZE[wanted]]) ? wanted : 1;
-	const media = (
-		await request({
-			url: MEDIA,
-			method: "POST",
-			data: {
-				license_token: licenseToken,
-				media: [
-					{
-						type: "FULL",
-						formats: [{ cipher: "BF_CBC_STRIPE", format: FORMAT_NAME[format] }],
-					},
-				],
-				track_tokens: [track.TRACK_TOKEN],
-			},
-		})
-	).data;
-	if (!media.data) throw new Error(`get_url: ${JSON.stringify(media).slice(0, 200)}`);
+  // 4. Selección de mejor CDN
+  console.log("🔍 [download] ----- Paso 4/5: SELECCIÓN CDN -----");
+  const orderedSources = await selectBestCdn(sources, useProxy);
 
-	// 4. archivo de trabajo (se publica luego en Music/musify)
-	const dir = new Directory(Paths.document, "music");
-	dir.create({ intermediates: true, idempotent: true });
+  // 5. Descarga + descifrado + publicación (desacoplado: primero .enc, luego .mp3)
+  console.log(
+    "⬇️ [download] ----- Paso 5/5: DESCARGA → DESCIFRADO → PUBLICACIÓN -----",
+  );
 
-	// MediaStore detecta el MIME por la extensión con MimeTypeMap.getFileExtensionFromUrl(),
-	// que falla si el nombre lleva caracteres fuera de [a-zA-Z0-9 ._()-] (p. ej. la coma).
-	// Sin MIME la publicación revienta ("Primary directory DCIM not allowed") y el archivo
-	// quedaría en la carpeta privada. Los acentos van codificados (%XX) y no dan problema.
-	const baseName = `${track.ART_NAME} - ${track.SNG_TITLE}`
-		.replace(/[!"#$%&'*+,\/:;<=>?@\[\\\]\^`{|}~]+/g, " ")
-		.replace(/\s+/g, " ")
-		.trim();
-	const fileName =
-		(baseName || `track-${track.SNG_ID}`) +
-		(format === 9 ? ".flac" : ".mp3");
-	const outFile = new File(dir, fileName);
+  // Directorio final (document/music) y carpeta temporal (document/music/temp).
+  // El .enc y el .mp3 descifrado viven en temp/ durante la corrida; al terminar
+  // se mueve el .mp3 a la raíz de music/. Usar temp/ (y no Paths.cache) evita
+  // que el SO recorte el archivo intermedio a mitad de la descarga (la causa
+  // original del ENOENT en el handoff descarga→descifrado).
+  const dir = new Directory(Paths.document, "music");
+  dir.create({ intermediates: true, idempotent: true });
+  const tempDir = new Directory(dir, "temp");
+  tempDir.create({ intermediates: true, idempotent: true });
+  console.log(`📁 [download] Directorio final: ${dir.uri}`);
+  console.log(`📁 [download] Carpeta temporal: ${tempDir.uri}`);
 
-	// Deezer devuelve varias CDNs y algunas estan caidas (403 sin cuerpo).
-	// Si un host sirvió antes, se prueba primero (sort estable: el resto conserva el orden).
-	const audioKey = await blowfishKey(track.SNG_ID);
-	const sources = [...media.data[0].media[0].sources].sort((a, b) => {
-		const aRank = sourceHost(a.url) === lastGoodHost ? 0 : 1;
-		const bRank = sourceHost(b.url) === lastGoodHost ? 0 : 1;
-		return aRank - bRank;
-	});
-	const failures: string[] = [];
+  // runId por ejecución: aísla la .enc de cada corrida y elimina colisiones
+  // entre procesos concurrentes (cola + testing) que compartan el mismo SNG_ID.
+  const runId = Date.now().toString(36);
 
-	for (const [index, source] of sources.entries()) {
-		const temp = new File(
-			Paths.cache,
-			`deezer-${track.SNG_ID}-${Date.now()}.enc`,
-		);
+  // Nombre de archivo sanitizado
+  const baseName = sanitizeFileName(`${track.ART_NAME} - ${track.SNG_TITLE}`);
+  const fileName = (baseName || `track-${track.SNG_ID}`) + ".mp3";
+  // El .mp3 descifrado se genera en temp/ y luego se mueve a la raíz de music/
+  const outFile = new File(tempDir, fileName);
+  const finalTarget = new File(dir, fileName);
+  console.log(`📁 [download] Archivo salida: ${fileName}`);
 
-		try {
-			if (opts.signal?.aborted) throw new Error("Descarga cancelada");
+  // Clave Blowfish
+  console.log(
+    `🔑 [download] Generando clave Blowfish para SNG_ID=${track.SNG_ID}...`,
+  );
+  const audioKey = await generateBlowfishKey(track.SNG_ID);
+  console.log(`🔑 [download] Clave generada (${audioKey.length} chars)`);
 
-			let downloadTotal = 0;
-			const task = File.createDownloadTask(proxyUrl(source.url), temp, {
-				headers: {
-					"User-Agent": /\/mobile\//.test(source.url) ? UA_MOBILE : UA_DESKTOP,
-				},
-				onProgress: ({ bytesWritten, totalBytes }) => {
-					if (totalBytes > 0) downloadTotal = totalBytes;
-					opts.onProgress?.({
-						percent:
-							totalBytes > 0 ? (bytesWritten / totalBytes) * DOWNLOAD_WEIGHT : 0,
-						downloaded: bytesWritten,
-						total: totalBytes > 0 ? totalBytes : 0,
-					});
-				},
-				signal: opts.signal,
-			});
+  // .enc temporal en music/temp: la fase 1 lo escribe a velocidad de red y la
+  // fase 2 lo descifra. El sufijo runId garantiza que el finally de otro
+  // proceso no borre esta .enc a mitad de camino.
+  const tempFile = new File(tempDir, `deezer-${track.SNG_ID}-${runId}.enc`);
 
-			await task.downloadAsync();
+  const failures: string[] = [];
 
-			const size = temp.size;
-			if (!size)
-				throw new Error("La CDN devolvió un archivo vacío (0 bytes)");
+  // Helper para timeout en descarga
+  const createDownloadSignal = (
+    timeoutMs: number,
+    externalSignal?: AbortSignal,
+  ) => {
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
 
-			if (sourceHost(source.url) !== lastGoodHost) {
-				lastGoodHost = sourceHost(source.url);
-				console.log(`✅ Host de CDN guardado: ${lastGoodHost}`);
-			}
+    if (externalSignal) {
+      externalSignal.addEventListener("abort", () => {
+        clearTimeout(timeoutId);
+        controller.abort();
+      });
+    }
 
-			outFile.create({ overwrite: true });
-			const sourceHandle = temp.open(FileMode.ReadOnly);
-			const destinationHandle = outFile.open(FileMode.WriteOnly);
+    return {
+      signal: controller.signal,
+      cleanup: () => clearTimeout(timeoutId),
+    };
+  };
 
-			try {
-				decryptToFile(
-					sourceHandle,
-					destinationHandle,
-					size,
-					audioKey,
-					opts.onProgress,
-					opts.signal,
-				);
-			} finally {
-				sourceHandle.close();
-				destinationHandle.close();
-			}
+  // Intentar cada CDN en orden
+  for (const [index, source] of orderedSources.entries()) {
+    const sourceHost = new URL(source.url).host;
+    console.log(
+      `⬇️ [download] >>> INTENTO ${index + 1}/${orderedSources.length} - CDN: ${sourceHost} <<<`,
+    );
 
-			// El FLAC no lleva ID3; para MP3 se escriben los tags antes de publicar
-			if (format !== 9) {
-				try {
-					await applyTags(outFile, track.SNG_ID, { signal: opts.signal });
-				} catch (error) {
-					if (opts.signal?.aborted) throw new Error("Descarga cancelada");
-					console.warn("⚠️ No se pudieron escribir los tags ID3:", error);
-				}
-			}
+    // Timeout de 5 minutos para la descarga
+    const { signal: downloadSignal, cleanup: cleanupDownload } =
+      createDownloadSignal(300000, signal);
 
-			const outputSize = outFile.size;
-			let filePath = outFile.uri;
-			try {
-				filePath = await publishToMusicLibrary(outFile.uri);
-				if (outFile.exists) outFile.delete();
-			} catch (error) {
-				console.warn("⚠️ No se pudo publicar en Music/musify:", error);
-			}
+    try {
+      if (signal?.aborted) throw new Error("Descarga cancelada");
 
-			opts.onProgress?.({
-				percent: 100,
-				downloaded: outputSize,
-				total: outputSize,
-			});
+      const targetUrl = useProxy ? wrapWithProxy(source.url) : source.url;
+      const isMobile = /\/mobile\//.test(source.url);
 
-			return {
-				id: track.SNG_ID,
-				title: track.SNG_TITLE,
-				artist: track.ART_NAME,
-				filePath,
-			};
-		} catch (error) {
-			if (opts.signal?.aborted) throw new Error("Descarga cancelada");
+      console.log(
+        `⬇️ [download] URL final: ${targetUrl.slice(0, 150)}${targetUrl.length > 150 ? "..." : ""}`,
+      );
+      console.log(
+        `⬇️ [download] User-Agent: ${isMobile ? "MOBILE" : "DESKTOP"}`,
+      );
 
-			const message = error instanceof Error ? error.message : String(error);
-			const host = sourceHost(source.url);
-			console.warn(
-				`⚠️ CDN ${index + 1}/${sources.length} falló (${host}): ${message}`,
-			);
-			failures.push(`${host}: ${message}`);
+      // Función generadora para leer la respuesta HTTP como AsyncIterable
+      async function* responseReader() {
+        // @ts-ignore - ReadableStream de fetch es un AsyncIterable en react-native/hermes
+        const reader = response.body!.getReader();
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          if (value) yield value;
+        }
+      }
 
-			// CDN caída o fallo parcial: limpiar y probar la siguiente
-		} finally {
-			try {
-				if (temp.exists) temp.delete();
-			} catch {}
-		}
-	}
+      // ════════════ FASE 1/2: DESCARGA DEL .ENC A VELOCIDAD DE RED ════════════
+      console.log(
+        `⬇️ [download] ▶ FASE 1/2: descargando .enc → ${tempFile.uri}`,
+      );
 
-	try {
-		if (outFile.exists) outFile.delete();
-	} catch {}
+      const response = await fetch(targetUrl, {
+        headers: {
+          "User-Agent": isMobile ? UA_MOBILE : UA_DESKTOP,
+        },
+        signal: downloadSignal,
+      });
 
-	const reason = failures.length ? ` (${failures.join(" | ")})` : "";
-	const error = new Error(
-		`Ninguna CDN sirvió el audio de ${track.SNG_TITLE}${reason}`,
-	);
-	console.error("❌ Descarga fallida:", error.message);
-	throw error;
+      if (!response.ok || !response.body) {
+        throw new Error(
+          `HTTP Error ${response.status}: ${response.statusText}`,
+        );
+      }
+
+      const contentLengthHeader = response.headers.get("content-length");
+      const totalBytes = contentLengthHeader
+        ? parseInt(contentLengthHeader, 10)
+        : track.FILESIZE_MP3_128 || 0;
+
+      // Sin descifrado en este bucle: la red corre a tope y solo hay una
+      // writeBytes al bridge por cada ~READ_BYTES (~384 KB) acumulados.
+      tempFile.create({ overwrite: true });
+      const encHandle = tempFile.open(FileMode.WriteOnly);
+      let bytesDownloaded = 0;
+      let dlStart = 0; // 0 = aún no llega data: el tiempo de conexión no cuenta
+      let batch: Uint8Array[] = [];
+      let batchLen = 0;
+      const flushBatch = () => {
+        if (batch.length === 0) return;
+        encHandle.writeBytes(Buffer.concat(batch, batchLen));
+        batch = [];
+        batchLen = 0;
+      };
+      // El progreso se rinde con cada chunk recibido: la barra se mueve desde el
+      // primer byte, no desde que se conectó el fetch.
+      const reportDownloadProgress = () => {
+        onProgress?.({
+          phase: "downloading",
+          ...(totalBytes > 0
+            ? {
+                percent: Math.min(
+                  100,
+                  Math.round((bytesDownloaded / totalBytes) * 100),
+                ),
+              }
+            : {}),
+          downloaded: bytesDownloaded,
+          total: totalBytes,
+        });
+      };
+
+      for await (const chunk of responseReader()) {
+        if (signal?.aborted) throw new Error("Descarga cancelada");
+        if (dlStart === 0) dlStart = Date.now(); // la velocidad solo cuenta desde el 1er byte
+        batch.push(chunk);
+        batchLen += chunk.length;
+        bytesDownloaded += chunk.length;
+        reportDownloadProgress();
+        if (batchLen >= READ_BYTES) flushBatch();
+      }
+      flushBatch();
+      encHandle.close();
+      cleanupDownload();
+
+      if (bytesDownloaded === 0) {
+        throw new Error("Stream vacío: la CDN no envió ningún byte");
+      }
+
+      // Verificación post-close: el .enc debe existir y tener EXACTAMENTE los
+      // bytes que la red envió. Si no (truncado, recortado por el SO...), se
+      // lanza un error limpio para que el bucle re-intente las CDNs siguientes
+      // en vez de pasar a FASE 2 con un archivo basura.
+      if (!tempFile.exists || tempFile.size !== bytesDownloaded) {
+        const actual = tempFile.exists ? tempFile.size : 0;
+        throw new Error(
+          `.enc incompleto: ${bytesDownloaded} bytes leídos, ${actual} en disco (${tempFile.uri})`,
+        );
+      }
+
+      const dlMs = Date.now() - dlStart;
+      const dlKbS =
+        dlMs > 0 ? Math.round(bytesDownloaded / 1024 / (dlMs / 1000)) : 0;
+      console.log(
+        `⬇️ [download] ✓ .enc descargado: ${bytesDownloaded} bytes en ${dlMs}ms (${dlKbS} KB/s de red, sin contar conexión) → ${tempFile.uri}`,
+      );
+
+      // ════════════ FASE 2/2: DESCIFRADO .enc → .mp3 ════════════
+      console.log("⬇️ [download] ▶ FASE 2/2: descifrando .enc → .mp3...");
+      const decStart = Date.now();
+
+      const sourceHandle = tempFile.open(FileMode.ReadOnly);
+      outFile.create({ overwrite: true });
+      const destinationHandle = outFile.open(FileMode.WriteOnly);
+      let bytesDecrypted = 0;
+
+      // Generador que lee el .enc en lotes de READ_BYTES y rinde progreso
+      async function* encFileReader(): AsyncGenerator<
+        Uint8Array,
+        void,
+        unknown
+      > {
+        while (true) {
+          if (signal?.aborted) throw new Error("Descarga cancelada");
+          const chunk = sourceHandle.readBytes(READ_BYTES);
+          if (chunk.length === 0) break;
+          bytesDecrypted += chunk.length;
+          onProgress?.({
+            phase: "decrypting",
+            progress: Math.min(
+              100,
+              Math.round((bytesDecrypted / bytesDownloaded) * 100),
+            ),
+          });
+          yield chunk;
+        }
+      }
+
+      try {
+        // decryptStreamGenerator rinde lotes de ~READ_BYTES: cada writeBytes es
+        // un chunk de ~384 KB (no 6 KB), ~80 llamadas al bridge por canción.
+        const decryptedStream = decryptStreamGenerator(
+          encFileReader(),
+          audioKey,
+          signal,
+        );
+        for await (const chunk of decryptedStream) {
+          destinationHandle.writeBytes(chunk);
+        }
+      } finally {
+        destinationHandle.close();
+        sourceHandle.close();
+      }
+
+      const decMs = Date.now() - decStart;
+      const outputSize = outFile.size;
+      console.log(
+        `⬇️ [download] ✓ .mp3 descifrado: ${outputSize} bytes en ${decMs}ms → ${outFile.uri}`,
+      );
+
+      // Ya no se necesita el .enc
+      try {
+        if (tempFile.exists) tempFile.delete();
+      } catch {}
+
+      // Actualizar host bueno
+      updateLastGoodHost(source.url);
+
+      // Aplicar tags ID3 (metadatos, letras, portada) sobre el .mp3 temporal
+      try {
+        console.log(`🏷️ [download] Aplicando tags ID3...`);
+        await applyTags(outFile.uri, track.SNG_ID, opts.arl, {
+          proxy: useProxy ? { wrapRequests: true } : undefined,
+        });
+        console.log(`✅ [download] Tags ID3 aplicados`);
+      } catch (tagError: any) {
+        // La descarga ya está completada: un fallo de tags no la invalida,
+        // pero el archivo queda sin metadatos, así que se avisa con fuerza.
+        console.warn(
+          `❌ [download] Error aplicando tags ID3 (el archivo se guardó SIN metadatos):`,
+          tagError instanceof Error ? tagError.message : String(tagError),
+        );
+        if (
+          tagError instanceof Error &&
+          /arl|token|sesión|session/i.test(tagError.message)
+        ) {
+          console.warn(
+            "❌ [download] Posible causa: ARL expirado/inválido para gw-light. Regenera el ARL para recuperar los metadatos.",
+          );
+        }
+        // No fallar la descarga por error de tags
+      }
+
+      // Mover el .mp3 descifrado de temp/ a la raíz de music/ y publicarlo en
+      // MediaStore según la jerarquía configurada:
+      // - Musify Songs
+      // - Musify Albums/<albumName>
+      // - Musify Playlists/<playlistName>
+      let filePath = outFile.uri;
+      try {
+        await outFile.move(finalTarget, { overwrite: true });
+        filePath = finalTarget.uri;
+
+        // Determinar carpeta de destino para el MediaStore
+        let targetFolder = "Musify/Musify Songs";
+        if (opts.context) {
+          if (opts.context.type === "album") {
+            const albumPart = sanitizeFileName(opts.context.containerName || track.ALB_TITLE || "Unknown Album");
+            targetFolder = `Musify/Musify Albums/${albumPart}`;
+          } else if (opts.context.type === "playlist") {
+            const playlistPart = sanitizeFileName(opts.context.containerName || "Unknown Playlist");
+            targetFolder = `Musify/Musify Playlists/${playlistPart}`;
+          }
+        }
+
+        filePath = await publishToMusicLibrary(finalTarget.uri, targetFolder);
+        if (finalTarget.exists) finalTarget.delete();
+        console.log(`✅ [download] Publicado en ${targetFolder}: ${filePath}`);
+      } catch (error) {
+        console.warn(
+          "⚠️ [download] No se pudo publicar en MediaStore:",
+          error,
+        );
+      }
+
+      onProgress?.({ phase: "completed" });
+
+      console.log(`🎉 [download] ========== DESCARGA COMPLETADA =========`);
+      console.log(`🎉 [download] "${track.SNG_TITLE}" - ${track.ART_NAME}`);
+      console.log(`🎉 [download] Archivo final: ${filePath}`);
+
+      return {
+        id: String(track.SNG_ID),
+        title: track.SNG_TITLE,
+        artist: track.ART_NAME,
+        filePath,
+      };
+    } catch (error) {
+      cleanupDownload();
+      if (signal?.aborted) throw new Error("Descarga cancelada");
+
+      const message = error instanceof Error ? error.message : String(error);
+      console.warn(
+        `⚠️ [download] CDN ${index + 1}/${orderedSources.length} falló (${sourceHost}): ${message}`,
+      );
+      if (error instanceof Error && error.stack) {
+        console.warn(`⚠️ [download] Stack: ${error.stack}`);
+      }
+      failures.push(`${sourceHost}: ${message}`);
+    } finally {
+      // Si la .enc quedó (parcial o completa) en music/temp, se limpia aquí;
+      // el siguiente intento CDN la reescribe con overwrite.
+      try {
+        if (tempFile.exists) tempFile.delete();
+      } catch {}
+    }
+  }
+
+  // Todas las CDNs fallaron: limpiar artefactos parciales en music/temp
+  try {
+    if (outFile.exists) outFile.delete();
+    if (tempFile.exists) tempFile.delete();
+  } catch {}
+
+  const reason = failures.length ? ` (${failures.join(" | ")})` : "";
+  const error = new Error(
+    `Ninguna CDN sirvió el audio de ${track.SNG_TITLE}${reason}`,
+  );
+  console.error("❌ [download] ========== DESCARGA FALLIDA ==========");
+  console.error("❌ [download] Track:", track.SNG_TITLE);
+  console.error("❌ [download] Error:", error.message);
+  console.error("❌ [download] Fallos:", failures);
+  throw error;
+}
+
+/**
+ * Descarga múltiples tracks en secuencia
+ */
+export async function downloadTracks(
+  trackIds: (string | number)[],
+  opts: DownloadOptions,
+): Promise<DownloadResult[]> {
+  const results: DownloadResult[] = [];
+
+  for (let i = 0; i < trackIds.length; i++) {
+    const trackId = trackIds[i];
+    console.log(
+      `📥 [batch] ======== TRACK ${i + 1}/${trackIds.length} ========`,
+    );
+    console.log(`📥 [batch] ID: ${trackId}`);
+
+    try {
+      const result = await downloadTrack(trackId, {
+        ...opts,
+        onProgress: (progress) => {
+          opts.onProgress?.({
+            ...progress,
+          });
+        },
+      });
+      results.push(result);
+      console.log(`📥 [batch] ✅ Track ${i + 1} completado`);
+    } catch (error) {
+      console.error(`❌ [batch] Falló track ${trackId}:`, error);
+      throw error;
+    }
+  }
+
+  console.log(
+    `📥 [batch] ======== BATCH COMPLETADO: ${results.length}/${trackIds.length} ========`,
+  );
+  return results;
 }
 
 export default downloadTrack;

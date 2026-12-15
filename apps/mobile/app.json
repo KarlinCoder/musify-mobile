@@ -28,12 +28,6 @@
     },
     "plugins": [
       [
-        "expo-audio",
-        {
-          "enableBackgroundPlayback": true
-        }
-      ],
-      [
         "expo-navigation-bar",
         {
           "enforceContrast": true,
@@ -70,7 +64,6 @@
       "expo-font",
       "expo-image",
       "expo-web-browser",
-      "expo-audio",
       "expo-secure-store",
       "expo-sqlite"
     ],

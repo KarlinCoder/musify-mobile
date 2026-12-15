@@ -1,0 +1,48 @@
+Scope: all 11 workspace projects
+Progress: resolved 0, reused 1, downloaded 0, added 0
+apps/mobile                              | ÔÇëWARNÔÇë deprecated eslint@9.39.5
+Progress: resolved 77, reused 77, downloaded 0, added 0
+Progress: resolved 90, reused 90, downloaded 0, added 0
+Progress: resolved 90, reused 91, downloaded 0, added 0
+Progress: resolved 485, reused 392, downloaded 0, added 0
+Progress: resolved 1146, reused 991, downloaded 0, added 0
+Progress: resolved 1514, reused 1365, downloaded 0, added 0
+Progress: resolved 1519, reused 1370, downloaded 0, added 0
+Progress: resolved 1521, reused 1372, downloaded 0, added 0
+Progress: resolved 1523, reused 1374, downloaded 0, added 0
+Progress: resolved 1524, reused 1375, downloaded 0, added 0
+ÔÇëWARNÔÇë 14 deprecated subdependencies found: @esbuild-kit/core-utils@3.3.2, @esbuild-kit/esm-loader@2.6.5, glob@10.5.0, glob@5.0.15, glob@7.1.7, glob@7.2.3, inflight@1.0.6, node-domexception@1.0.0, osenv@0.1.5, path-dirname@1.0.2, raw-body@1.1.7, rimraf@2.7.1, rimraf@3.0.2, uuid@7.0.3
+Already up to date
+Progress: resolved 1524, reused 1375, downloaded 0, added 0, done
+ÔÇëWARNÔÇë Issues with peer dependencies found
+apps/mobile
+Ôö£ÔöÇÔö¼ expo 57.0.28
+Ôöé ÔööÔöÇÔö¼ @expo/cli 57.0.29
+Ôöé   ÔööÔöÇÔö¼ @expo/router-server 57.0.12
+Ôöé     ÔööÔöÇÔöÇ Ô£ò unmet peer @expo/metro-runtime@^57.0.16: found 57.0.15
+Ôö£ÔöÇÔö¼ expo-router 57.0.26
+Ôöé ÔööÔöÇÔöÇ Ô£ò unmet peer @expo/metro-runtime@^57.0.16: found 57.0.15
+ÔööÔöÇÔö¼ @types/react-dom 19.3.0
+  ÔööÔöÇÔöÇ Ô£ò unmet peer @types/react@^19.3.0: found 19.2.18
+
+packages/deezer-arl
+Ôö£ÔöÇÔö¼ expo 57.0.28
+Ôöé ÔööÔöÇÔö¼ @expo/cli 57.0.29
+Ôöé   ÔööÔöÇÔö¼ @expo/router-server 57.0.12
+Ôöé     ÔööÔöÇÔöÇ Ô£ò unmet peer @expo/metro-runtime@^57.0.16: found 57.0.15
+ÔööÔöÇÔö¼ expo-router 57.0.26
+  ÔööÔöÇÔöÇ Ô£ò unmet peer @expo/metro-runtime@^57.0.16: found 57.0.15
+
+packages/deezer-downloader
+Ôö£ÔöÇÔö¼ expo 57.0.28
+Ôöé ÔööÔöÇÔö¼ @expo/cli 57.0.29
+Ôöé   ÔööÔöÇÔö¼ @expo/router-server 57.0.12
+Ôöé     ÔööÔöÇÔöÇ Ô£ò unmet peer @expo/metro-runtime@^57.0.16: found 57.0.15
+ÔööÔöÇÔö¼ expo-router 57.0.26
+  ÔööÔöÇÔöÇ Ô£ò unmet peer @expo/metro-runtime@^57.0.16: found 57.0.15
+
+packages/deezer-sdk
+ÔööÔöÇÔö¼ graphql-request 7.4.0
+  ÔööÔöÇÔöÇ Ô£ò unmet peer graphql@"14 - 16": found 17.0.2
+
+Done in 20.8s using pnpm v10.25.0

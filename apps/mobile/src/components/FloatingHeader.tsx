@@ -2,6 +2,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
 import { useRouter } from "expo-router";
 import { Pressable, Share, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Animated, {
   Extrapolation,
   SharedValue,
@@ -55,11 +56,13 @@ export default function FloatingHeader({
   title,
   scrollY,
   color = "#000",
-  threshold = 120,
+  threshold = 340,
   height = 50,
   onShare,
 }: FloatingHeaderProps) {
   const router = useRouter();
+  const safeAreaInsets = useSafeAreaInsets();
+  const totalHeight = height + safeAreaInsets.top;
 
   const backgroundStyle = useAnimatedStyle(() => ({
     opacity: interpolate(
@@ -100,7 +103,7 @@ export default function FloatingHeader({
   return (
     <Animated.View
       className="absolute top-0 left-0 right-0 z-50"
-      style={{ height }}
+      style={{ height: totalHeight, paddingTop: safeAreaInsets.top }}
       pointerEvents="box-none"
     >
       <Animated.View
@@ -114,7 +117,10 @@ export default function FloatingHeader({
         />
       </Animated.View>
 
-      <View className="flex-1 flex-row items-center px-4" pointerEvents="box-none">
+      <View
+        className="flex-1 flex-row items-center px-4"
+        pointerEvents="box-none"
+      >
         <Pressable
           accessibilityRole="button"
           accessibilityLabel="Volver"

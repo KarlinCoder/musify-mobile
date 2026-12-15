@@ -1,38 +1,18 @@
-import axios from "axios";
+/**
+ * Constantes HTTP y User Agents
+ */
 
-const PROXY_URL = "https://musify-proxy.api.karlincoder.com";
+export const UA_DESKTOP =
+  "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36";
 
-const UA_DESKTOP =
-	"Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36";
-const UA_MOBILE =
-	"Mozilla/5.0 (Linux; Android 8.0) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/79.0.3945.130 Mobile Safari/537.36";
+export const UA_MOBILE =
+  "Mozilla/5.0 (Linux; Android 8.0) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/79.0.3945.130 Mobile Safari/537.36";
 
-export { UA_DESKTOP, UA_MOBILE };
+/** Nombre de la carpeta pública donde se guarda el audio: Music/musify. */
+export const ALBUM_NAME = "musify";
 
-/** Envuelve una URL en el proxy dejando el destino en `?url=`. */
-export function proxyUrl(raw: string): string {
-	return `${PROXY_URL}/?url=${encodeURIComponent(raw)}`;
-}
-
-export const http = axios.create({
-	headers: {
-		"User-Agent": UA_DESKTOP,
-		Referer: "https://www.deezer.com/",
-		Origin: "https://www.deezer.com",
-	},
-	validateStatus: () => true,
-});
-
-http.interceptors.request.use((config) => {
-	if (config.url && /^https?:\/\//.test(config.url)) {
-		const target = new URL(config.url);
-		if (config.params) {
-			for (const [key, value] of Object.entries(config.params)) {
-				if (value != null) target.searchParams.set(key, String(value));
-			}
-			config.params = undefined;
-		}
-		config.url = proxyUrl(target.toString());
-	}
-	return config;
-});
+/** Deezer cifra el audio en bloques de 2048 bytes: 1 de cada 3 va cifrado. */
+export const BLOCK_BYTES = 2048;
+export const STRIPE_BYTES = 6144;
+/** Lectura por pasada al descifrar (~384 KB, múltiplo del stripe). */
+export const READ_BYTES = STRIPE_BYTES * 64;

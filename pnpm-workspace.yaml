@@ -1,3 +1,12 @@
 packages:
   - "apps/*"
   - "packages/*"
+allowBuilds:
+  '@parcel/watcher': true
+  dtrace-provider@0.8.8: true
+  esbuild: true
+  unrs-resolver: true
+  protobufjs: true
+
+overrides:
+  lightningcss: 1.30.1

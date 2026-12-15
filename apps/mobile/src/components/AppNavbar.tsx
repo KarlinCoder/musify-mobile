@@ -1,10 +1,10 @@
 import { View, Pressable, Text } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
-import { Link, usePathname } from "expo-router";
+import { Link, usePathname, type Href } from "expo-router";
 
-type TabKey = "home" | "search" | "saved" | "premium" | "downloads";
-type TabHref = "/" | "/search" | "/my-library" | "/premium" | "/downloads";
+type TabKey = "home" | "explorar" | "saved" | "premium" | "downloads";
+type TabHref = "/" | "/explorar" | "/my-library" | "/premium" | "/downloads";
 
 const tabs: {
   key: TabKey;
@@ -21,9 +21,9 @@ const tabs: {
     iconActive: "home",
   },
   {
-    key: "search",
-    label: "Buscar",
-    href: "/search",
+    key: "explorar",
+    label: "Explorar",
+    href: "/explorar",
     icon: "search-outline",
     iconActive: "search",
   },
@@ -66,7 +66,7 @@ export default function AppNavbar() {
               : pathname === tab.href || pathname.startsWith(`${tab.href}/`);
 
           return (
-            <Link prefetch key={tab.key} href={tab.href} asChild>
+            <Link prefetch key={tab.key} href={tab.href as Href} asChild>
               <Pressable className="flex-1 items-center justify-center gap-1 py-1">
                 <Ionicons
                   name={isActive ? tab.iconActive : tab.icon}

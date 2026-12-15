@@ -2,7 +2,7 @@ import AlbumCard from "@/components/AlbumCard";
 import ArtistCard from "@/components/ArtistCard";
 import Loader from "@/components/Loader";
 import PlaylistCard from "@/components/PlaylistCard";
-import RowContainer from "@/screens/home/components/RowContainer";
+import RowContainer from "@/components/RowContainer";
 import TracksSection from "@/screens/home/components/TracksSection";
 import FloatingHeader from "@/components/FloatingHeader";
 import { getGenre, getGenreChart } from "@/services/deezer.service";
@@ -17,13 +17,14 @@ import Animated, {
 
 import { getColors } from "react-native-image-colors";
 import { useEffect, useState } from "react";
+import DataLoadError from "@/components/DataLoadError";
 
 interface ScreenProps {
   genreId: string;
 }
 
 export default function GenreScreen({ genreId }: ScreenProps) {
-  const [averageImageColor, setAverageImageColor] = useState("");
+  const [averageImageColor, setAverageImageColor] = useState("#000");
 
   const results = useQueries({
     queries: [
@@ -44,12 +45,12 @@ export default function GenreScreen({ genreId }: ScreenProps) {
 
   const [genreQuery, chartQuery] = results;
 
-  const isLoading = results.some((q) => q.isLoading);
   const isError = results.some((q) => q.isError);
   const error = results.find((q) => q.isError)?.error;
 
   const genre = genreQuery.data;
   const genreChart = chartQuery.data;
+  const isLoadingChart = chartQuery.isLoading;
 
   const scrollY = useSharedValue(0);
 
@@ -74,20 +75,14 @@ export default function GenreScreen({ genreId }: ScreenProps) {
     })();
   }, [genre?.picture]);
 
-  if (isLoading) {
-    return (
-      <View className="size-full items-center justify-center">
-        <Loader />
-      </View>
-    );
-  }
-
   if (isError) {
     return (
-      <View>
-        <Text className="text-red-500">
-          Error: {error?.message ?? "Error desconocido"}
-        </Text>
+      <View className="size-full items-center justify-center">
+        <DataLoadError
+          title="No pudimos cargar el genero"
+          error={error}
+          onRetry={() => results.forEach((q) => q.refetch())}
+        />
       </View>
     );
   }
@@ -127,33 +122,45 @@ export default function GenreScreen({ genreId }: ScreenProps) {
         </View>
 
         <View className="p-4">
-          <Text className="bg-white/15 rounded-full text-sm text-white self-start py-1 px-3">
-            Lo mejor del {genre?.name} en la actualidad.
-          </Text>
+          {genre?.name && (
+            <Text className="bg-white/15 rounded-full text-sm text-white self-start py-1 px-3">
+              Lo mejor del {genre.name} en la actualidad.
+            </Text>
+          )}
 
           <View className="gap-3 mt-3 pb-20">
-            <TracksSection
-              title="Lo mas escuchado del genero."
-              tracks={genreChart?.tracks ?? []}
-            />
+            {genreChart && (
+              <>
+                <TracksSection
+                  title="Lo mas escuchado del genero."
+                  tracks={genreChart.tracks}
+                />
 
-            <RowContainer title="Albumes gustados">
-              {genreChart?.albums.map((album) => (
-                <AlbumCard key={album.id} album={album} />
-              ))}
-            </RowContainer>
+                <RowContainer title="Albumes gustados">
+                  {genreChart.albums.map((album) => (
+                    <AlbumCard key={album.id} album={album} />
+                  ))}
+                </RowContainer>
 
-            <RowContainer title="Playlist para disfrutar">
-              {genreChart?.playlists.map((playlist) => (
-                <PlaylistCard key={playlist.id} playlist={playlist} />
-              ))}
-            </RowContainer>
+                <RowContainer title="Playlist para disfrutar">
+                  {genreChart.playlists.map((playlist) => (
+                    <PlaylistCard key={playlist.id} playlist={playlist} />
+                  ))}
+                </RowContainer>
 
-            <RowContainer title="Puedes ver tambien">
-              {genreChart?.artists.map((artist) => (
-                <ArtistCard key={artist.id} artist={artist} />
-              ))}
-            </RowContainer>
+                <RowContainer title="Puedes ver tambien">
+                  {genreChart.artists.map((artist) => (
+                    <ArtistCard key={artist.id} artist={artist} />
+                  ))}
+                </RowContainer>
+              </>
+            )}
+
+            {isLoadingChart && (
+              <View className="h-20 items-center justify-center">
+                <Loader />
+              </View>
+            )}
           </View>
         </View>
       </Animated.ScrollView>

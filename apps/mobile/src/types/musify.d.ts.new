@@ -1,0 +1,23 @@
+interface Track {
+  id: string;
+  title: string;
+  album: {
+    id: string;
+    name: string;
+    cover: string | null;
+  };
+  artists: Artist[];
+  duration: number;
+  explicit_lyrics: boolean;
+  isrc?: string | null;
+}
+
+interface Album {
+  id: string;
+  title: string;
+  cover: string | null;
+  artists: Artist[];
+  explicit_lyrics: boolean;
+  type: 
+EP | SINGLE | ALBUM;
+}

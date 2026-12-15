@@ -1,0 +1,13 @@
+{
+  "name": "graphql-docs",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Documentación estática de la API GraphQL de Deezer (pipe.deezer.com) generada con SpectaQL",
+  "scripts": {
+    "docs": "spectaql --one-file --target-dir . --target-file index.html spectaql.yml"
+  },
+  "devDependencies": {
+    "spectaql": "^3.0.9"
+  },
+  "license": "GPL-3.0-or-later"
+}

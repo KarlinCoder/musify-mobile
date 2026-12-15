@@ -3,8 +3,7 @@ module.exports = function (api) {
   return {
     presets: ["babel-preset-expo"],
     plugins: [
-      "import-graphql",
-      ["inline-import", { extensions: [".sql"] }],
+      ["inline-import", { extensions: [".sql", ".graphql"] }],
       "react-native-worklets/plugin",
     ],
   };

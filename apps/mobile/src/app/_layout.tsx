@@ -1,68 +1,41 @@
 import "../global.css";
 import "react-native-reanimated";
 
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-
-import { SplashScreen, Stack } from "expo-router";
-import { SafeAreaView } from "react-native-safe-area-context";
-import { StatusBar, View } from "react-native";
-import { NavigationBar } from "expo-navigation-bar";
-import { ThemeProvider, DefaultTheme } from "expo-router/react-navigation";
+import { SplashScreen } from "expo-router";
+import { Drawer } from "expo-router/drawer";
 import { useEffect } from "react";
 import { useLoadAppFonts } from "@/hooks/useLoadAppFonts";
-import AppNavbar from "@/components/AppNavbar";
+import AppProviders from "@/providers/AppProviders";
+import { View } from "react-native";
+import CustomDrawerContent from "@/components/CustomDrawerContent";
 
 SplashScreen.preventAutoHideAsync();
-
-const transparentTheme: ReactNavigation.Theme = {
-  ...DefaultTheme,
-  colors: {
-    ...DefaultTheme.colors,
-    background: "#121212",
-  },
-};
-
-const queryClient = new QueryClient({
-  defaultOptions: {
-    queries: {
-      gcTime: 1000 * 60 * 60 * 24, // Mantener la caché durante 24 horas
-    },
-  },
-});
 
 export default function RootLayout() {
   const { loaded, error } = useLoadAppFonts();
 
   useEffect(() => {
     if (loaded || error) {
-      SplashScreen.hideAsync();
+      SplashScreen.hideAsync().catch((error) => {
+        console.log(error);
+      });
     }
   }, [loaded, error]);
 
-  if (!loaded && !error) {
-    return null;
-  }
-
   return (
-    <QueryClientProvider client={queryClient}>
-      <SafeAreaView className="relative size-full">
-        <View className="size-full bg-background-dark">
-          <ThemeProvider value={transparentTheme}>
-            <Stack
-              screenOptions={{
-                headerShown: false,
-                animation: "fade",
-                animationDuration: 150,
-              }}
-            />
-          </ThemeProvider>
-
-          <AppNavbar />
-        </View>
-
-        <StatusBar barStyle={"light-content"} />
-        <NavigationBar style="dark" />
-      </SafeAreaView>
-    </QueryClientProvider>
+    <AppProviders>
+      <View className="flex-1 bg-background-dark">
+        <Drawer
+          drawerContent={(props: any) => <CustomDrawerContent {...props} />}
+          screenOptions={{
+            headerShown: false,
+            drawerType: "slide",
+            drawerStyle: { backgroundColor: "#121212" },
+          }}
+        >
+          <Drawer.Screen name="(tabs)" />
+        </Drawer>
+      </View>
+    </AppProviders>
   );
 }

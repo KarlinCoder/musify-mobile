@@ -1,0 +1,21 @@
+@import "tailwindcss";
+
+/* Mismos tokens que mobile (apps/mobile/src/global.css) */
+@theme {
+  --color-primary: #1d9bf0;
+  --color-text: #f4f4f4;
+  --color-text-muted: #b2b2b2;
+  --color-background-dark: #121212;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  margin: 0;
+  background: #121212;
+  color: #f4f4f4;
+}

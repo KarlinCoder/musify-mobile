@@ -1,0 +1,71 @@
+# Get full track data including lyrics for ID3 tagging
+# This query is used by deezer-downloader's tagger to fetch all metadata
+query GetTrackFull($trackId: String!) {
+  track(trackId: $trackId) {
+    id
+    title
+    ISRC
+    duration
+    isExplicit
+    popularity
+    gain
+    bpm
+    releaseDate
+    diskInfo {
+      diskNumber
+      trackNumber
+    }
+    album {
+      id
+      displayTitle
+      cover {
+        id
+        urls(pictureRequest: { width: 1000, height: 1000 })
+      }
+      releaseDate
+      label
+      copyright
+      type
+      subtypes {
+        isStudio
+        isLive
+        isCompilation
+        isKaraoke
+      }
+      contributors(first: 20, roles: [MAIN, FEATURED]) {
+        edges {
+          roles
+          node {
+            ... on Artist {
+              id
+              name
+            }
+          }
+        }
+      }
+    }
+    contributors(first: 20, roles: [MAIN, FEATURED, COMPOSER, AUTHOR]) {
+      edges {
+        roles
+        node {
+          ... on Artist {
+            id
+            name
+          }
+        }
+      }
+    }
+    lyrics {
+      id
+      text
+      synchronizedLines {
+        lrcTimestamp
+        line
+        milliseconds
+        duration
+      }
+      copyright
+      writers
+    }
+  }
+}

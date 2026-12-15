@@ -1,0 +1,32 @@
+{
+  "name": "graphql-playground",
+  "version": "1.0.0",
+  "description": "Playground web para probar packages/deezer-graphql desde el navegador",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "node scripts/dev.mjs",
+    "dev:api": "tsx watch server/api.ts",
+    "dev:web": "vite",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "deezer-arl": "workspace:*",
+    "deezer-graphql": "workspace:*",
+    "deezer-gw": "workspace:*",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "^4.3.5",
+    "@types/node": "^26.6.2",
+    "@types/react": "^19.3.0",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.0",
+    "tailwindcss": "^4.3.5",
+    "tsx": "^4.23.15",
+    "typescript": "^5.7.3",
+    "vite": "^8.3.8"
+  },
+  "license": "GPL-3.0-or-later"
+}

@@ -1,4 +1,33 @@
 import axios, { type AxiosInstance } from "axios";
+import { print } from "graphql";
+import type { TypedDocumentNode } from "@graphql-typed-document-node/core";
+import {
+  GetAlbumDocument,
+  GetArtistDocument,
+  GetArtistMixDocument,
+  GetChartsDocument,
+  GetPlaylistDocument,
+  GetRecommendationsDocument,
+  GetSimilarArtistsDocument,
+  GetTrackDocument,
+  type GetAlbumQuery,
+  type GetAlbumQueryVariables,
+  type GetArtistMixQuery,
+  type GetArtistMixQueryVariables,
+  type GetArtistQuery,
+  type GetArtistQueryVariables,
+  type GetChartsQuery,
+  type GetChartsQueryVariables,
+  type GetPlaylistQuery,
+  type GetPlaylistQueryVariables,
+  type GetRecommendationsQuery,
+  type GetRecommendationsQueryVariables,
+  type GetSimilarArtistsQuery,
+  type GetSimilarArtistsQueryVariables,
+  type GetTrackQuery,
+  type GetTrackQueryVariables,
+} from "./definitions";
+import { DeezerError } from "./errors";
 
 const PROXY_URL = "https://musify-proxy.api.karlincoder.com";
 const AUTH_URL = "https://auth.deezer.com/login/arl?jo=p&rto=c&i=c";
@@ -53,8 +82,25 @@ function maskJwt(jwt: string): string {
   return `${jwt.slice(0, 12)}...${jwt.slice(-6)} (${jwt.length} chars)`;
 }
 
+/** Envuelve una URL absoluta en el proxy de Musify (mismo formato que `shared`). */
+function wrapUrl(url: string): string {
+  return `${PROXY_URL}/?url=${encodeURIComponent(url)}`;
+}
+
+/**
+ * Mismo contrato que `ProxyOptions` de `shared`. Se declara aquí para no
+ * añadir la dependencia al paquete.
+ */
+export interface DeezerClientProxyOptions {
+  /** Envuelve cada request HTTP en el proxy de Musify. Por defecto `true`. */
+  wrapRequests?: boolean;
+  /** Proxy HTTP extra opcional. */
+  extraProxy?: string;
+}
+
 export interface DeezerClientOptions {
   showLogs?: boolean;
+  proxy?: DeezerClientProxyOptions;
 }
 
 export class DeezerClient {
@@ -68,6 +114,9 @@ export class DeezerClient {
 
   /** Adaptador WHATWG fetch que usa el mismo http client. */
   fetch: typeof fetch;
+
+  /** Código HTTP de la última respuesta de `pipe.deezer.com` (útil en debug). */
+  lastResponseStatus: number | null = null;
 
   constructor(
     private readonly arl: string,
@@ -84,9 +133,14 @@ export class DeezerClient {
       validateStatus: () => true,
     });
 
+    // Sin `proxy` se conserva el comportamiento histórico (siempre envolver).
+    const wrapRequests = options.proxy
+      ? options.proxy.wrapRequests !== false
+      : true;
+
     this.http.interceptors.request.use((config) => {
-      if (config.url && /^https?:\/\//.test(config.url)) {
-        config.url = `${PROXY_URL}/?url=${encodeURIComponent(config.url)}&proxy=${encodeURIComponent("socks5://174.77.111.197:4145")}&insecure=1`;
+      if (wrapRequests && config.url && /^https?:\/\//.test(config.url)) {
+        config.url = wrapUrl(config.url);
       }
       return config;
     });
@@ -209,6 +263,43 @@ export class DeezerClient {
     return `Bearer ${await this.getJwt()}`;
   }
 
+  /**
+   * Ejecuta un documento y devuelve su `data`, replicando el criterio de
+   * `deezer.ts`: si Deezer devuelve datos parciales junto a errores de
+   * resolución, se usan los datos y solo se lanza si no queda nada útil.
+   */
+  private async runDocument<TData>(
+    document: TypedDocumentNode<TData, any>,
+    variables: object,
+    errorMessage: string,
+  ): Promise<TData> {
+    const body = (await this.run(
+      print(document),
+      variables as Record<string, unknown>,
+    )) as { data?: TData | null; errors?: Array<{ message?: string }> } | null;
+
+    const data = body?.data;
+
+    if (
+      data &&
+      typeof data === "object" &&
+      Object.values(data).some((value) => value != null)
+    ) {
+      if (body?.errors?.length) {
+        const messages = body.errors
+          .map((item) => item.message)
+          .filter(Boolean)
+          .join("; ");
+
+        if (messages) console.warn(`⚠️ pipe.deezer.com: ${messages}`);
+      }
+
+      return data;
+    }
+
+    throw new DeezerError(errorMessage);
+  }
+
   async run(
     query: string,
     variables: Record<string, unknown> = {},
@@ -236,6 +327,8 @@ export class DeezerClient {
 
     const { data, status } = response;
 
+    this.lastResponseStatus = status;
+
     if (this.logPayloads) {
       console.log(JSON.stringify({ status, data }, null, 2));
     }
@@ -252,6 +345,106 @@ export class DeezerClient {
     }
 
     return data;
+  }
+
+  /* ------------------------- Entidades de Deezer ------------------------ */
+  // Equivalentes a las funciones de `deezer.ts`, pero usando el ARL y el
+  // proxy de esta instancia en vez del singleton de ese módulo.
+
+  async getTrack(
+    variables: GetTrackQueryVariables,
+  ): Promise<GetTrackQuery["track"]> {
+    const { track } = await this.runDocument<GetTrackQuery>(
+      GetTrackDocument,
+      variables,
+      "Error obteniendo la canción",
+    );
+
+    return track;
+  }
+
+  async getAlbum(
+    variables: GetAlbumQueryVariables,
+  ): Promise<GetAlbumQuery["album"]> {
+    const { album } = await this.runDocument<GetAlbumQuery>(
+      GetAlbumDocument,
+      variables,
+      "Error obteniendo el álbum",
+    );
+
+    return album;
+  }
+
+  async getArtist(
+    variables: GetArtistQueryVariables,
+  ): Promise<GetArtistQuery["artist"]> {
+    const { artist } = await this.runDocument<GetArtistQuery>(
+      GetArtistDocument,
+      variables,
+      "Error obteniendo el artista",
+    );
+
+    return artist;
+  }
+
+  async getSimilarArtists(
+    variables: GetSimilarArtistsQueryVariables,
+  ): Promise<GetSimilarArtistsQuery["artist"]> {
+    const { artist } = await this.runDocument<GetSimilarArtistsQuery>(
+      GetSimilarArtistsDocument,
+      variables,
+      "Error obteniendo los artistas similares",
+    );
+
+    return artist;
+  }
+
+  async getArtistMix(
+    variables: GetArtistMixQueryVariables,
+  ): Promise<GetArtistMixQuery["artistMix"]> {
+    const { artistMix } = await this.runDocument<GetArtistMixQuery>(
+      GetArtistMixDocument,
+      variables,
+      "Error obteniendo el mix de artistas",
+    );
+
+    return artistMix;
+  }
+
+  async getPlaylist(
+    variables: GetPlaylistQueryVariables,
+  ): Promise<GetPlaylistQuery["playlist"]> {
+    const { playlist } = await this.runDocument<GetPlaylistQuery>(
+      GetPlaylistDocument,
+      variables,
+      "Error obteniendo la playlist",
+    );
+
+    return playlist;
+  }
+
+  async getCharts(
+    variables: GetChartsQueryVariables = {},
+  ): Promise<GetChartsQuery["charts"]> {
+    const { charts } = await this.runDocument<GetChartsQuery>(
+      GetChartsDocument,
+      variables,
+      "Error obteniendo las listas de éxitos",
+    );
+
+    return charts;
+  }
+
+  async getRecommendations(
+    variables: GetRecommendationsQueryVariables = {},
+  ): Promise<GetRecommendationsQuery["me"]> {
+    const { me } = await this.runDocument<GetRecommendationsQuery>(
+      GetRecommendationsDocument,
+      variables,
+      "Error obteniendo las recomendaciones",
+    );
+
+    return me;
   }
 }
 
@@ -271,3 +464,11 @@ export function createDeezerClient(
 
   return new DeezerClient(arl.trim(), options);
 }
+
+/**
+ * Alias histórico del cliente de autenticación (`createDeezerClient`): el
+ * cliente solo gestiona el ARL/JWT y expone los métodos de entidad.
+ */
+export const createDeezerAuthClient = createDeezerClient;
+
+export type DeezerAuthClientOptions = DeezerClientOptions;

@@ -1,6 +1,6 @@
 import axios from "axios";
-import { DEEZER_SOCKS_PROXY, PROXY_URL, USER_AGENT } from "./constants";
-import { createDeezerAccount } from "./deezer";
+import { PROXY_URL, USER_AGENT } from "./config/constants";
+import { createDeezerAccount } from "./client/deezer";
 import { DzArlError } from "./errors";
 
 const http = axios.create({
@@ -11,10 +11,7 @@ const http = axios.create({
 http.interceptors.request.use((config) => {
   if (config.url && /^https?:\/\//.test(config.url)) {
     const target = encodeURIComponent(config.url);
-    const isDeezer = /^https?:\/\/(?:[^/]+\.)?deezer\.com(?:\/|$)/i.test(config.url);
-    config.url = isDeezer
-      ? `${PROXY_URL}/?url=${target}&proxy=${encodeURIComponent(DEEZER_SOCKS_PROXY)}&insecure=1`
-      : `${PROXY_URL}/?url=${target}`;
+    config.url = `${PROXY_URL}/?url=${target}`;
   }
   return config;
 });
@@ -30,5 +27,5 @@ export const getDeezerTokens = async () => {
   }
 };
 
-export * from "./constants";
+export * from "./config/constants";
 export * from "./errors";
