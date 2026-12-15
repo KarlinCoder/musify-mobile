@@ -62,16 +62,14 @@ jobs:
           restore-keys: |
             ${{ runner.os }}-pnpm-
 
-      - name: 📦 Add pnpm global bin to PATH
-        run: |
-          pnpm config set global-bin-dir "$HOME/.local/share/pnpm/bin"
-          echo "$HOME/.local/share/pnpm/bin" >> "$GITHUB_PATH"
-
       - name: 📦 Add pnpm global bin dir to PATH
-        run: echo "$(pnpm bin -g)" >> "$GITHUB_PATH"
+        run: |
+          pnpm bin -g
+          echo "$(pnpm bin -g)" >> "$GITHUB_PATH"
 
       - name: 📦 Install dependencies
         run: |
+          export PATH="$(pnpm bin -g):$PATH"
           pnpm install --no-frozen-lockfile
           pnpm add -g eas-cli@latest
 
