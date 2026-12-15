@@ -64,12 +64,12 @@ jobs:
 
       - name: 📦 Add pnpm global bin dir to PATH
         run: |
-          pnpm bin -g
-          echo "$(pnpm bin -g)" >> "$GITHUB_PATH"
+          mkdir -p "$PNPM_HOME/bin"
+          echo "$PNPM_HOME/bin" >> "$GITHUB_PATH"
 
       - name: 📦 Install dependencies
         run: |
-          export PATH="$(pnpm bin -g):$PATH"
+          export PATH="$PNPM_HOME/bin:$PATH"
           pnpm install --no-frozen-lockfile
           pnpm add -g eas-cli@latest
 
