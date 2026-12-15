@@ -64,7 +64,7 @@ jobs:
 
       - name: 📦 Install dependencies
         run: |
-          pnpm install
+          pnpm install --no-frozen-lockfile
           pnpm add -g eas-cli@latest
 
       - name: 🔄 Verify EAS CLI installation
