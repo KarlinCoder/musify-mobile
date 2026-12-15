@@ -48,7 +48,7 @@ jobs:
       - name: 🏗 Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: "20"
+          node-version: "22"
 
       - name: 📦 Get pnpm cache directory path
         id: pnpm-cache-dir-path
@@ -61,6 +61,9 @@ jobs:
           key: ${{ runner.os }}-pnpm-${{ hashFiles('**/pnpm-lock.yaml') }}
           restore-keys: |
             ${{ runner.os }}-pnpm-
+
+      - name: 📦 Add pnpm global bin to PATH
+        run: echo "$(pnpm bin -g)" >> "$GITHUB_PATH"
 
       - name: 📦 Install dependencies
         run: |
