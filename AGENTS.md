@@ -2,7 +2,7 @@
 
 ## Commands
 
-- Package manager is **pnpm 9** (pnpm-lock.yaml; CI pins pnpm 9). Use `pnpm`, never npm/yarn.
+- Package manager is **pnpm 12** (pnpm-lock.yaml v9.0; CI pins pnpm 12 in `.github/workflows/react-native-cicd.yml`). Use `pnpm`, never npm/yarn.
 - Monorepo (pnpm workspaces): apps in `apps/*` (`mobile` = Expo, `graphql-playground`, `graphql-docs`), libraries in `packages/*`. Run everything from the repo root; `pnpm` scripts there proxy with `--dir`.
 - Dev server: `pnpm start` (or `pnpm android` / `pnpm ios` / `pnpm web`) — proxies to `apps/mobile`.
 - Verification: `pnpm typecheck` (`tsc --noEmit` in every workspace) and `pnpm lint` (`expo lint`; flat ESLint config is committed at `apps/mobile/eslint.config.js`). There is **no test suite** — no `test` script anywhere in the repo.
