@@ -63,6 +63,11 @@ jobs:
             ${{ runner.os }}-pnpm-
 
       - name: 📦 Add pnpm global bin to PATH
+        run: |
+          pnpm config set global-bin-dir "$HOME/.local/share/pnpm/bin"
+          echo "$HOME/.local/share/pnpm/bin" >> "$GITHUB_PATH"
+
+      - name: 📦 Add pnpm global bin dir to PATH
         run: echo "$(pnpm bin -g)" >> "$GITHUB_PATH"
 
       - name: 📦 Install dependencies
@@ -112,7 +117,7 @@ jobs:
         working-directory: apps/mobile
         run: |
           export NODE_OPTIONS="--openssl-legacy-provider --max_old_space_size=4096"
-          eas build --platform android --profile production-apk --local --non-interactive --output=./app-prod.apk
+          pnpm exec eas build --platform android --profile production-apk --local --non-interactive --output=./app-prod.apk
         env:
           NODE_ENV: production
 
