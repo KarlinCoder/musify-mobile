@@ -1,7 +1,7 @@
 {
   "cli": {
-    "version": ">= 23.2.0",
-    "appVersionSource": "remote"
+    "version": ">= 5.2.0",
+    "appVersionSource": "local"
   },
   "build": {
     "development": {
@@ -12,10 +12,7 @@
       "distribution": "internal"
     },
     "production": {
-      "autoIncrement": true
-    },
-    "production-apk": {
-      "extends": "production",
+      "autoIncrement": true,
       "android": {
         "buildType": "apk"
       }
