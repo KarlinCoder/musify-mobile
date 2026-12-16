@@ -87,7 +87,13 @@ jobs:
         run: |
           cd apps/mobile
           export NODE_OPTIONS="--openssl-legacy-provider --max_old_space_size=4096"
-          eas build --platform android --profile production-apk --non-interactive --output=../app-prod.apk
+          eas build --platform android --profile production-apk --non-interactive
+
+      - name: 📥 Download APK
+        if: github.event.inputs.buildType == 'all' || github.event.inputs.buildType == 'prod-apk' || github.event_name == 'push'
+        run: |
+          cd apps/mobile
+          eas build:download --platform android --latest --output ../app-prod.apk
         env:
           NODE_ENV: production
 
