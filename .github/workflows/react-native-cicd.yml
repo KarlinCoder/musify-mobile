@@ -54,7 +54,7 @@ jobs:
       - name: 📦 Install dependencies
         run: |
           pnpm install
-          pnpm add -g eas-cli@latest
+          npm install -g eas-cli@latest
 
       - name: 🔄 Verify EAS CLI installation
         run: |
