@@ -603,7 +603,7 @@ jobs:
           # bundle's symlinks, leaving something the simulator refuses to install.
           tar -czf "build/$(basename "$APP" .app)-simulator.tar.gz" -C "$(dirname "$APP")" "$(basename "$APP")"
           # Keep the job-root build/ layout the publish and artifact steps expect.
-          cd ..
+          cd ../..
           mkdir -p build
           cp -R apps/mobile/build/. build/
           rm -rf apps/mobile/build
@@ -632,7 +632,7 @@ jobs:
             )
           fi
           ./gradlew '${{ steps.plan.outputs.gradle_command }}' "${SIGNING_ARGS[@]}" --no-daemon
-          cd ../..
+          cd ../../..
           mkdir -p build
           find apps/mobile/android/app/build/outputs -name "*.aab" -o -name "*.apk" | xargs -I{} cp {} build/
 
