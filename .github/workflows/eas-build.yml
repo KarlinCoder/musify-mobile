@@ -78,11 +78,11 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          if [ ! -f eas.json ]; then
-            echo "::error::eas.json is missing from this commit."
+          if [ ! -f apps/mobile/eas.json ]; then
+            echo "::error::apps/mobile/eas.json is missing from this commit."
             exit 1
           fi
-          echo "Building profile '${{ inputs.profile }}' from eas.json"
+          echo "Building profile '${{ inputs.profile }}' from apps/mobile/eas.json"
 
       - name: Export build environment
         shell: bash
@@ -157,6 +157,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          cd apps/mobile
           CMD='${{ steps.plan.outputs.prebuild_command }}'
           if [ -d ios ] || [ -d android ]; then
             echo "Native directories are committed — skipping prebuild."
@@ -170,13 +171,13 @@ jobs:
         if: inputs.platform == 'ios' && steps.plan.outputs.cache_disabled != 'true'
         uses: actions/cache@v4
         with:
-          path: ios/Pods
-          key: pods-${{ steps.plan.outputs.cache_key }}-${{ hashFiles('ios/Podfile.lock') }}
+          path: apps/mobile/ios/Pods
+          key: pods-${{ steps.plan.outputs.cache_key }}-${{ hashFiles('apps/mobile/ios/Podfile.lock') }}
           restore-keys: pods-${{ steps.plan.outputs.cache_key }}-
 
       - name: Install pods
         if: inputs.platform == 'ios'
-        working-directory: ios
+        working-directory: apps/mobile/ios
         run: pod install
 
       - name: Resolve Xcode scheme
@@ -185,6 +186,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          cd apps/mobile
           # A profile's `scheme` wins. Otherwise use the workspace prebuild just
           # generated, as EAS does — it is named after the app, which the CLI
           # cannot know for a managed project before prebuild has run.
@@ -223,6 +225,7 @@ jobs:
           CONFIGURATION: ${{ steps.plan.outputs.build_configuration }}
         run: |
           set -euo pipefail
+          cd apps/mobile
           if [ -z "${ASC_KEY_ID:-}" ] || [ -z "${ASC_ISSUER_ID:-}" ] || [ -z "${ASC_API_KEY:-}" ]; then
             echo "No App Store Connect API key (EAS_ASC_KEY_ID, EAS_ASC_ISSUER_ID, EAS_ASC_API_KEY): signing with the EAS_IOS_PROFILE_INTERNAL secret as is."
             exit 0
@@ -486,6 +489,7 @@ jobs:
           BUNDLE_ID: ${{ steps.signing.outputs.bundle_id }}
         run: |
           set -euo pipefail
+          cd apps/mobile
           # Manual signing goes on the target that ships this bundle id, not on
           # the command line: a global PROVISIONING_PROFILE_SPECIFIER also lands
           # on every Pods resource bundle, and xcodebuild rejects those.
@@ -517,6 +521,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          cd apps/mobile
           SCHEME='${{ steps.xcode.outputs.scheme }}'
           CONFIG='${{ steps.plan.outputs.build_configuration }}'
           set +e
@@ -569,6 +574,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          cd apps/mobile
           SCHEME='${{ steps.xcode.outputs.scheme }}'
           # A simulator build is unsigned and stays a .app — there is no export
           # step, and the result is what a simulator can install directly.
@@ -596,6 +602,11 @@ jobs:
           # Tar it: a .app is a directory, and upload-artifact would flatten the
           # bundle's symlinks, leaving something the simulator refuses to install.
           tar -czf "build/$(basename "$APP" .app)-simulator.tar.gz" -C "$(dirname "$APP")" "$(basename "$APP")"
+          # Keep the job-root build/ layout the publish and artifact steps expect.
+          cd ..
+          mkdir -p build
+          cp -R apps/mobile/build/. build/
+          rm -rf apps/mobile/build
 
       - name: Build (Android)
         if: inputs.platform == 'android'
@@ -607,7 +618,7 @@ jobs:
           KEY_PASSWORD: ${{ secrets.EAS_ANDROID_KEY_PASSWORD }}
         run: |
           set -euo pipefail
-          cd android
+          cd apps/mobile/android
           SIGNING_ARGS=()
           if [ -n "${KEYSTORE:-}" ]; then
             echo "$KEYSTORE" | base64 --decode > "$RUNNER_TEMP/release.keystore"
@@ -621,9 +632,9 @@ jobs:
             )
           fi
           ./gradlew '${{ steps.plan.outputs.gradle_command }}' "${SIGNING_ARGS[@]}" --no-daemon
-          cd ..
+          cd ../..
           mkdir -p build
-          find android/app/build/outputs -name "*.aab" -o -name "*.apk" | xargs -I{} cp {} build/
+          find apps/mobile/android/app/build/outputs -name "*.aab" -o -name "*.apk" | xargs -I{} cp {} build/
 
       - name: Publish for install
         # Internal builds go to the install service so a QR code can put them on

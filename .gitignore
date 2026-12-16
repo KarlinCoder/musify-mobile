@@ -31,5 +31,9 @@ yarn-error.*
 # local env files
 .env*.local
 
+# rnd build tooling (the canonical workflow lives at .github/workflows/ in the repo root)
+apps/mobile/.github/
+apps/mobile/eas.json-*
+
 # typescript
 *.tsbuildinfo
